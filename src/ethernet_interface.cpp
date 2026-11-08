@@ -194,6 +194,12 @@ void EthernetInterface::addAddr(const AddressInfo& info)
     {
         origin = IP::AddressOrigin::LinkLocal;
     }
+#elif defined(LINK_LOCAL_IPV6_ONLY)
+    if (info.scope == RT_SCOPE_LINK &&
+        std::holds_alternative<stdplus::In6Addr>(info.ifaddr.getAddr()))
+    {
+        origin = IP::AddressOrigin::LinkLocal;
+    }
 #endif
 
     if ((info.scope == RT_SCOPE_UNIVERSE) && (info.flags & IFA_F_PERMANENT))
@@ -1001,6 +1007,8 @@ void EthernetInterface::writeConfigurationFile()
         auto& lla = network["LinkLocalAddressing"];
 #ifdef LINK_LOCAL_AUTOCONFIGURATION
         lla.emplace_back("yes");
+#elif defined(LINK_LOCAL_IPV6_ONLY)
+        lla.emplace_back("ipv6");
 #else
         lla.emplace_back("no");
 #endif
