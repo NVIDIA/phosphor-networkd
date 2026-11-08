@@ -11,6 +11,12 @@ option(
     description: 'Enable link local autoconfiguration by default',
 )
 option(
+    'link-local-ipv6-only',
+    type: 'boolean',
+    value: false,
+    description: 'Write LinkLocalAddressing=ipv6 when default-link-local-autoconf is disabled',
+)
+option(
     'default-ipv6-accept-ra',
     type: 'boolean',
     description: 'Accept router advertisements by default',
