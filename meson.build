@@ -17,6 +17,11 @@ conf_data.set10(
 conf_data.set10('LINK_LOCAL_IPV6_ONLY', get_option('link-local-ipv6-only'))
 conf_data.set10('ENABLE_IPV6_ACCEPT_RA', get_option('default-ipv6-accept-ra'))
 if get_option('default-link-local-autoconf')
+    if get_option('link-local-ipv6-only')
+        warning(
+            'link-local-ipv6-only is ignored because default-link-local-autoconf is enabled',
+        )
+    endif
     conf_data.set('LINK_LOCAL_AUTOCONFIGURATION_STR', 'yes')
 elif get_option('link-local-ipv6-only')
     conf_data.set('LINK_LOCAL_AUTOCONFIGURATION_STR', 'ipv6')

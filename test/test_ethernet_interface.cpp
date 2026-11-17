@@ -1,3 +1,5 @@
+#include "config.h"
+
 #include "config_parser.hpp"
 #include "ipaddress.hpp"
 #include "mock_ethernet_interface.hpp"
@@ -190,6 +192,36 @@ TEST_F(TestEthernetInterface, DeleteNonStaticIPv6AddressNotAllowed)
 
     EXPECT_EQ(2u, interface.addrs.size());
 }
+
+#if !LINK_LOCAL_AUTOCONFIGURATION && LINK_LOCAL_IPV6_ONLY
+TEST_F(TestEthernetInterface, LinkLocalIPv6OnlyOrigins)
+{
+    EXPECT_CALL(manager.mockReload, schedule())
+        .WillRepeatedly(testing::Return());
+    interface.dhcpEnabled(EthernetInterfaceIntf::DHCPConf::none);
+
+    interface.addAddr({.ifidx = 1,
+                       .ifaddr = "fe80::1/64"_sub,
+                       .scope = RT_SCOPE_LINK,
+                       .flags = IFA_F_PERMANENT});
+    interface.addAddr({.ifidx = 1,
+                       .ifaddr = "169.254.0.1/16"_sub,
+                       .scope = RT_SCOPE_LINK,
+                       .flags = IFA_F_PERMANENT});
+
+    EXPECT_EQ(IP::AddressOrigin::LinkLocal,
+              interface.addrs.at("fe80::1/64"_sub)->origin());
+    EXPECT_EQ(IP::AddressOrigin::Static,
+              interface.addrs.at("169.254.0.1/16"_sub)->origin());
+
+    interface.writeConfigurationFile();
+    config::Parser parser((confDir / "00-bmc-test0.network").native());
+    EXPECT_EQ(std::vector<std::string>{"ipv6"},
+              parser.map.getValueStrings("Network", "LinkLocalAddressing"));
+    EXPECT_EQ(std::vector<std::string>{"169.254.0.1/16"},
+              parser.map.getValueStrings("Network", "Address"));
+}
+#endif
 
 TEST_F(TestEthernetInterface, CheckObjectPath)
 {
