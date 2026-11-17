@@ -16,6 +16,13 @@ conf_data.set(
     get_option('default-link-local-autoconf'),
 )
 conf_data.set('LINK_LOCAL_IPV6_ONLY', get_option('link-local-ipv6-only'))
+if get_option('link-local-ipv6-only') and get_option(
+    'default-link-local-autoconf',
+)
+    warning(
+        'link-local-ipv6-only is ignored because default-link-local-autoconf is enabled',
+    )
+endif
 conf_data.set('ENABLE_IPV6_ACCEPT_RA', get_option('default-ipv6-accept-ra'))
 conf_data.set('SYNC_MAC_FROM_INVENTORY', get_option('sync-mac'))
 conf_data.set('PERSIST_MAC', get_option('persist-mac'))
