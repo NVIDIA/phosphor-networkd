@@ -378,10 +378,9 @@ void EthernetInterface::throwIfBlocked() const
     }
 }
 
-ObjectPath EthernetInterface::ip(IP::Protocol protType, std::string ipaddress,
-                                 uint8_t prefixLength, std::string)
+stdplus::SubnetAny EthernetInterface::parseStaticAddr(
+    IP::Protocol protType, const std::string& ipaddress, uint8_t prefixLength)
 {
-    throwIfBlocked();
     std::optional<stdplus::InAnyAddr> addr;
     try
     {
@@ -425,13 +424,21 @@ ObjectPath EthernetInterface::ip(IP::Protocol protType, std::string ipaddress,
             Argument::ARGUMENT_NAME("prefixLength"),
             Argument::ARGUMENT_VALUE(stdplus::toStr(prefixLength).c_str()));
     }
+    return *ifaddr;
+}
 
-    auto it = addrs.find(*ifaddr);
+ObjectPath EthernetInterface::ip(IP::Protocol protType, std::string ipaddress,
+                                 uint8_t prefixLength, std::string)
+{
+    throwIfBlocked();
+    auto ifaddr = parseStaticAddr(protType, ipaddress, prefixLength);
+
+    auto it = addrs.find(ifaddr);
     if (it == addrs.end())
     {
         it = std::get<0>(addrs.emplace(
-            *ifaddr, std::make_unique<IPAddress>(bus, objPath, *this, *ifaddr,
-                                                 IP::AddressOrigin::Static)));
+            ifaddr, std::make_unique<IPAddress>(bus, objPath, *this, ifaddr,
+                                                IP::AddressOrigin::Static)));
     }
     else
     {
@@ -444,6 +451,84 @@ ObjectPath EthernetInterface::ip(IP::Protocol protType, std::string ipaddress,
 
     markStaticAddressConfigChanged();
     writeConfigurationFile();
+    manager.get().reloadConfigs();
+
+    return it->second->getObjPath();
+}
+
+ObjectPath EthernetInterface::replaceIP(
+    ObjectPath existingIP, IP::Protocol protType, std::string ipaddress,
+    uint8_t prefixLength, std::string)
+{
+    throwIfBlocked();
+    auto oldIt = std::ranges::find_if(addrs, [&existingIP](const auto& entry) {
+        return entry.second->getObjPath() == existingIP;
+    });
+    if (oldIt == addrs.end())
+    {
+        using ResourceErr =
+            phosphor::logging::xyz::openbmc_project::Common::ResourceNotFound;
+        elog<ResourceNotFound>(ResourceErr::RESOURCE(existingIP.str.c_str()));
+    }
+    if (oldIt->second->origin() != IP::AddressOrigin::Static)
+    {
+        lg2::error("Tried to replace a non-static address {NET_IP} on "
+                   "interface {NET_INTF}",
+                   "NET_IP", oldIt->second->address(), "NET_INTF",
+                   interfaceName());
+        elog<NotAllowed>(NotAllowedArgument::REASON(
+            "Not allowed to replace a non-static address"));
+    }
+
+    // Validate the new address before touching the existing one, so a
+    // rejected request leaves the configuration unchanged.
+    auto ifaddr = parseStaticAddr(protType, ipaddress, prefixLength);
+    if (oldIt->first == ifaddr)
+    {
+        return oldIt->second->getObjPath();
+    }
+
+    // Keep the old entry alive until the new config is written, so it can
+    // be put back if any step of the replacement fails.
+    auto oldNode = addrs.extract(oldIt);
+    auto it = addrs.end();
+    bool added = false;
+    std::optional<IP::AddressOrigin> prevOrigin;
+    const bool prevStaticAddressConfigChanged = staticAddressConfigChanged;
+    try
+    {
+        it = addrs.find(ifaddr);
+        if (it == addrs.end())
+        {
+            it = std::get<0>(addrs.emplace(
+                ifaddr,
+                std::make_unique<IPAddress>(bus, objPath, *this, ifaddr,
+                                            IP::AddressOrigin::Static)));
+            added = true;
+        }
+        else
+        {
+            prevOrigin = it->second->origin();
+            it->second->IPIfaces::origin(IP::AddressOrigin::Static);
+        }
+
+        markStaticAddressConfigChanged();
+        writeConfigurationFile();
+    }
+    catch (...)
+    {
+        staticAddressConfigChanged = prevStaticAddressConfigChanged;
+        if (prevOrigin)
+        {
+            it->second->IPIfaces::origin(*prevOrigin);
+        }
+        else if (added)
+        {
+            addrs.erase(it);
+        }
+        addrs.insert(std::move(oldNode));
+        throw;
+    }
     manager.get().reloadConfigs();
 
     return it->second->getObjPath();

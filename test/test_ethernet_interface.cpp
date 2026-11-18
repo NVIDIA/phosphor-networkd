@@ -14,6 +14,7 @@
 #include <stdplus/gtest/tmp.hpp>
 #include <xyz/openbmc_project/Common/error.hpp>
 
+#include <filesystem>
 #include <string_view>
 
 #include <gtest/gtest.h>
@@ -222,6 +223,92 @@ TEST_F(TestEthernetInterface, LinkLocalIPv6OnlyOrigins)
               parser.map.getValueStrings("Network", "Address"));
 }
 #endif
+
+TEST_F(TestEthernetInterface, ReplaceIPAddress)
+{
+    auto oldPath = createIPObject(IP::Protocol::IPv4, "10.10.10.10", 16);
+    createIPObject(IP::Protocol::IPv4, "20.20.20.20", 16);
+    EXPECT_CALL(manager.mockReload, schedule());
+    auto newPath =
+        interface.replaceIP(oldPath, IP::Protocol::IPv4, "10.10.10.50", 24, "");
+    EXPECT_EQ(newPath, interface.addrs.at("10.10.10.50/24"_sub)->getObjPath());
+    EXPECT_THAT(interface.addrs,
+                UnorderedElementsAre(Key("10.10.10.50/24"_sub),
+                                     Key("20.20.20.20/16"_sub)));
+
+    config::Parser parser((confDir / "00-bmc-test0.network").native());
+    auto written = parser.map.getValueStrings("Network", "Address");
+    EXPECT_THAT(written,
+                UnorderedElementsAre("10.10.10.50/24", "20.20.20.20/16"));
+}
+
+TEST_F(TestEthernetInterface, ReplaceIPAddressWriteFailureKeepsExisting)
+{
+    auto oldPath = createIPObject(IP::Protocol::IPv4, "10.10.10.10", 16);
+    // A non-empty directory in place of the .network file makes the atomic
+    // rename fail for any user, including root.
+    auto confFile = config::pathForIntfConf(confDir, "test0");
+    std::filesystem::remove(confFile);
+    std::filesystem::create_directories(confFile / "block");
+    EXPECT_CALL(manager.mockReload, schedule()).Times(0);
+    EXPECT_ANY_THROW(interface.replaceIP(oldPath, IP::Protocol::IPv4,
+                                         "10.10.10.50", 24, ""));
+    EXPECT_THAT(interface.addrs,
+                UnorderedElementsAre(Key("10.10.10.10/16"_sub)));
+    EXPECT_EQ(oldPath, interface.addrs.at("10.10.10.10/16"_sub)->getObjPath());
+}
+
+TEST_F(TestEthernetInterface, ReplaceIPAddressSameAddress)
+{
+    auto oldPath = createIPObject(IP::Protocol::IPv4, "10.10.10.10", 16);
+    EXPECT_EQ(oldPath, interface.replaceIP(oldPath, IP::Protocol::IPv4,
+                                           "10.10.10.10", 16, ""));
+    EXPECT_THAT(interface.addrs,
+                UnorderedElementsAre(Key("10.10.10.10/16"_sub)));
+}
+
+TEST_F(TestEthernetInterface, ReplaceIPAddressInvalidKeepsExisting)
+{
+    auto oldPath = createIPObject(IP::Protocol::IPv4, "10.10.10.10", 16);
+    EXPECT_THROW(
+        interface.replaceIP(oldPath, IP::Protocol::IPv4, "10.10.10.10", 0, ""),
+        InvalidArgument);
+    EXPECT_THROW(
+        interface.replaceIP(oldPath, IP::Protocol::IPv4, "127.0.0.1", 16, ""),
+        InvalidArgument);
+    EXPECT_THROW(
+        interface.replaceIP(oldPath, IP::Protocol::IPv4, "10.10.10", 16, ""),
+        InvalidArgument);
+    EXPECT_THAT(interface.addrs,
+                UnorderedElementsAre(Key("10.10.10.10/16"_sub)));
+}
+
+TEST_F(TestEthernetInterface, ReplaceIPAddressUnknownPath)
+{
+    using sdbusplus::xyz::openbmc_project::Common::Error::ResourceNotFound;
+    createIPObject(IP::Protocol::IPv4, "10.10.10.10", 16);
+    EXPECT_THROW(interface.replaceIP(
+                     sdbusplus::object_path("/xyz/openbmc_test/network/nope"),
+                     IP::Protocol::IPv4, "10.10.10.50", 24, ""),
+                 ResourceNotFound);
+    EXPECT_THAT(interface.addrs,
+                UnorderedElementsAre(Key("10.10.10.10/16"_sub)));
+}
+
+TEST_F(TestEthernetInterface, ReplaceNonStaticIPAddressNotAllowed)
+{
+    using sdbusplus::xyz::openbmc_project::Common::Error::NotAllowed;
+    interface.addAddr({.ifidx = 1,
+                       .ifaddr = "10.10.10.10/16"_sub,
+                       .scope = RT_SCOPE_UNIVERSE,
+                       .flags = 0});
+    auto oldPath = interface.addrs.at("10.10.10.10/16"_sub)->getObjPath();
+    EXPECT_THROW(
+        interface.replaceIP(oldPath, IP::Protocol::IPv4, "10.10.10.50", 24, ""),
+        NotAllowed);
+    EXPECT_THAT(interface.addrs,
+                UnorderedElementsAre(Key("10.10.10.10/16"_sub)));
+}
 
 TEST_F(TestEthernetInterface, CheckObjectPath)
 {

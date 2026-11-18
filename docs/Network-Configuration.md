@@ -72,6 +72,20 @@ curl -c cjar -b cjar -k -H "Content-Type: application/json" -X POST -d
 }' https://<hostname/ip>/xyz/openbmc_project/network/eth0/action/IP
 ```
 
+### Replace a static IP address
+
+`ReplaceIP` swaps an existing static address for a new one in a single step.
+The new address is validated first, so a rejected request leaves the old
+address in place.
+
+```sh
+busctl call xyz.openbmc_project.Network /xyz/openbmc_project/network/<interface>
+xyz.openbmc_project.Network.IP.Create ReplaceIP ossys
+/xyz/openbmc_project/network/<interface>/ipv4/<id>
+"xyz.openbmc_project.Network.IP.Protocol.IPv4" "<ip>" <subnetmask>
+"<networkgateway>"
+```
+
 ### Configure Default Gateway
 
 #### Get
