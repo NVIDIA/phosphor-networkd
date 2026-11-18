@@ -28,3 +28,39 @@ methods:
       errors:
           - xyz.openbmc_project.Common.Error.InvalidArgument
           - xyz.openbmc_project.Common.Error.NotAllowed
+    - name: ReplaceIP
+      description: >
+          Replace an existing static ipaddress object with a new one in a
+          single step. The new address is validated before the existing one
+          is removed, so a rejected request leaves the configuration
+          unchanged.
+      parameters:
+          - name: ExistingIP
+            type: object_path
+            description: >
+                Path of the static ipaddress object to replace.
+          - name: ProtocolType
+            type: enum[xyz.openbmc_project.Network.IP.Protocol]
+            description: >
+                protocol type can be IPv4 or IPv6 etc.
+          - name: Address
+            type: string
+            description: >
+                IP Address.
+          - name: PrefixLength
+            type: byte
+            description: >
+                Prefix Length.
+          - name: Gateway
+            type: string
+            description: >
+                Gateway Address.
+      returns:
+          - name: Path
+            type: object_path
+            description: >
+                The path for the new ipaddress object.
+      errors:
+          - xyz.openbmc_project.Common.Error.InvalidArgument
+          - xyz.openbmc_project.Common.Error.NotAllowed
+          - xyz.openbmc_project.Common.Error.ResourceNotFound

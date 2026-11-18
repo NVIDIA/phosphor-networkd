@@ -127,6 +127,16 @@ class EthernetInterface : public Ifaces
     ObjectPath ip(IP::Protocol addressType, std::string ipAddress,
                   uint8_t prefixLength, std::string) override;
 
+    /** @brief Function to replace a static ipAddress dbus object.
+     *  @param[in] existingIP - Path of the static address to replace.
+     *  @param[in] addressType - Type of ip address.
+     *  @param[in] ipAddress- IP address.
+     *  @param[in] prefixLength - Length of prefix.
+     */
+    ObjectPath replaceIP(ObjectPath existingIP, IP::Protocol addressType,
+                         std::string ipAddress, uint8_t prefixLength,
+                         std::string) override;
+
     /** @brief Function to create static neighbor dbus object.
      *  @param[in] ipAddress - IP address.
      *  @param[in] macAddress - Low level MAC address.
@@ -347,6 +357,13 @@ class EthernetInterface : public Ifaces
     friend class TestNetworkManager;
 
   private:
+    /** @brief Validates a static address and its prefix length.
+     *  @throws InvalidArgument if either is not usable as a static address.
+     */
+    static stdplus::SubnetAny parseStaticAddr(IP::Protocol protType,
+                                              const std::string& ipaddress,
+                                              uint8_t prefixLength);
+
     EthernetInterface(stdplus::PinnedRef<sdbusplus::bus_t> bus,
                       stdplus::PinnedRef<Manager> manager,
                       const AllIntfInfo& info, std::string&& objPath,
