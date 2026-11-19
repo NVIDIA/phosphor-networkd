@@ -115,6 +115,7 @@ struct Options
 };
 
 int main(int argc, char** argv)
+try
 {
     using namespace phosphor::network;
     using namespace phosphor::network::ncsi;
@@ -140,7 +141,7 @@ int main(int argc, char** argv)
     {
         app.parse(argc, argv);
     }
-    catch (const CLI::ParseError& e)
+    catch (const CLI::Error& e)
     {
         usage(argv);
         exit(app.exit(e));
@@ -321,4 +322,9 @@ int main(int argc, char** argv)
         exitWithError("No Command specified", argv);
     }
     return 0;
+}
+catch (const std::exception& e)
+{
+    lg2::error("Unhandled exception: {ERROR}", "ERROR", e.what());
+    return EXIT_FAILURE;
 }
